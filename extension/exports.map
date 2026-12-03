@@ -1,0 +1,12 @@
+/* Copyright 2026 ETF2L Contributors, Dave
+ *
+ * The symbols tf2director.ext.so exports: SourceMod's and Metamod's entry
+ * points. Everything else, including the statically linked libstdc++ and the
+ * director library, stays local to the extension. */
+{
+	global:
+		GetSMExtAPI;
+		CreateInterface_MMS;
+	local:
+		*;
+};

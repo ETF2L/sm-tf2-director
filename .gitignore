@@ -1,0 +1,18 @@
+# Never tracked: Claude's working files and notes, and the replay scripts.
+.claude/
+/CLAUDE.md
+/scripts/
+# The host build and the extension's dist/ are made by the builds.
+/build/
+/dist/
+.cache/
+# The suite's replays and the baseline of the last saved run (made from
+# untracked recorded matches).
+/suite-out/
+/suite-baseline.json
+/suite-planned-baseline.json
+# Test servers and their end-to-end tests, local build and deploy scripts.
+/server/
+/build.sh
+depl.sh
+.spcomp-lsp.json

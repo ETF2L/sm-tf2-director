@@ -1,0 +1,308 @@
+# Copyright 2026 ETF2L Contributors, Dave
+#
+# Builds the tf2director extension for Linux (x86 and x86_64) on every push,
+# pull request and manual run: against the SourceMod, Metamod:Source and
+# hl2sdk-tf2 commits pinned below, with clang, the steps of
+# extension/Dockerfile's extension stage, followed by the check of the
+# binaries' exports and glibc version. The build job then runs the natives'
+# SourcePawn tests (extension/tests/) with sm-runner on the natives' test
+# build, on smrunner and smrunner64, as the Dockerfile's tests stage does, and
+# packs an archive laid out like a game folder. The unit job builds the
+# library, the tool tf2-director and director-tests with CMake and clang, and
+# runs the tests with cp_badlands from the tf2-mini-server image as their only
+# map: the tests that need other maps or etf2l-director's recorded matches
+# skip, and the regression suite runs only locally. It packs the tool, linked
+# with static libstdc++ and checked for its glibc version, as a second
+# archive. A separate job checks the SourcePawn files in extension/scripting/
+# and extension/tests/ with pawncritic and pawntidy --check (sourcepawn-tools'
+# SourcePawn Lint action). The extension is tested end to end by
+# etf2l-director, not here. For a pushed v* tag the release job publishes both
+# archives as a GitHub release, after checking that the tag matches
+# SMEXT_CONF_VERSION in extension/src/smsdk_config.h.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # The commits the extension builds against, pinned so that a release is
+  # reproducible from its tag: SourceMod and Metamod:Source on 1.12-dev,
+  # hl2sdk on tf2.
+  SOURCEMOD_COMMIT: f1a653c8551bf9d25c604024959cae2bcc05658a
+  METAMOD_COMMIT: a78d0292e9682f2821ae6fea95760f83260f0e9b
+  HL2SDK_COMMIT: 53ea9e2aeee29c63b552adbabeaac15be2c1251a
+  # The extension's and the tool's binaries may require at most this glibc
+  # version.
+  MAX_GLIBC: '2.35'
+  # The SourceMod build whose spcomp compiles the natives' tests.
+  SOURCEMOD_DROP: https://sm.alliedmods.net/smdrop/1.12/sourcemod-1.12.0-git7264-linux.tar.gz
+  # The image the unit tests take cp_badlands.bsp from.
+  MINI_SERVER_IMAGE: ghcr.io/davenonymous/tf2-mini-server:latest
+
+jobs:
+  lint:
+    name: Lint (SourcePawn)
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run pawncritic and pawntidy
+        uses: davenonymous/sourcepawn-tools@v0
+        with:
+          paths: |
+            extension/scripting
+            extension/tests
+          tidy: true
+
+  build:
+    name: Build (linux)
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -yq --no-install-recommends clang gcc-multilib g++-multilib
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: tf2director
+
+      - name: Checkout SourceMod
+        uses: actions/checkout@v4
+        with:
+          repository: alliedmodders/sourcemod
+          ref: ${{ env.SOURCEMOD_COMMIT }}
+          path: sourcemod
+          submodules: recursive
+
+      - name: Checkout Metamod:Source
+        uses: actions/checkout@v4
+        with:
+          repository: alliedmodders/metamod-source
+          ref: ${{ env.METAMOD_COMMIT }}
+          path: metamod
+
+      # configure.py's --hl2sdk-root names the folder holding hl2sdk-tf2.
+      - name: Checkout hl2sdk-tf2
+        uses: actions/checkout@v4
+        with:
+          repository: alliedmodders/hl2sdk
+          ref: ${{ env.HL2SDK_COMMIT }}
+          path: hl2sdk-tf2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install AMBuild
+        run: pip install git+https://github.com/alliedmodders/ambuild
+
+      - name: Build
+        run: |
+          export CC=clang CXX=clang++
+          mkdir -p build
+          cd build
+          python ../tf2director/extension/configure.py --enable-optimize --targets=x86,x86_64 \
+            --hl2sdk-root=.. --sm-path=../sourcemod --mms-path=../metamod
+          ambuild
+
+      - name: Check the binaries' exports and glibc version
+        run: |
+          for binary in build/tf2director.ext.2.tf2/linux-*/tf2director.ext.2.tf2.so; do
+            exported=$(nm -D --defined-only "$binary" | awk '{print $3}' | grep -v '^$' | sort | tr '\n' ' ')
+            if [ "$exported" != "CreateInterface_MMS GetSMExtAPI " ]; then
+              echo "::error::$binary exports $exported"
+              exit 1
+            fi
+            needed=$(objdump -T "$binary" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
+            echo "$binary needs glibc $needed"
+            if [ "$(printf '%s\n%s\n' "$needed" "$MAX_GLIBC" | sort -V | tail -1)" != "$MAX_GLIBC" ]; then
+              echo "::error::$binary needs glibc $needed, more than $MAX_GLIBC"
+              exit 1
+            fi
+          done
+
+      # The natives' test build loads as a plain SourceMod extension, without
+      # Metamod:Source, under the name the tests require.
+      - name: Install the natives' test build
+        run: |
+          mkdir -p natives-test/x64
+          cp build/tf2director-natives-test/linux-x86/tf2director-natives-test.so natives-test/tf2director.ext.so
+          cp build/tf2director-natives-test/linux-x86_64/tf2director-natives-test.so natives-test/x64/tf2director.ext.so
+
+      - name: Set up smrunner
+        uses: davenonymous/sm-runner/setup@v0
+        with:
+          spcomp: true
+          sourcemod-url: ${{ env.SOURCEMOD_DROP }}
+
+      - name: Run the natives' tests
+        uses: davenonymous/sm-runner/test@v0
+        with:
+          working-directory: tf2director
+          tests: |
+            extension/tests/test_boundary.sp
+            extension/tests/test_map_and_stores.sp
+            extension/tests/test_director.sp
+          plugins: |
+            extension/tests/tf2director_skewed.sp
+            extension/tests/tf2director_driver.sp
+          include-paths: |
+            extension/scripting/include
+            extension/tests/include
+          extensions: ${{ github.workspace }}/natives-test
+
+      - name: Run the test of the optional extension
+        uses: davenonymous/sm-runner/test@v0
+        with:
+          working-directory: tf2director
+          tests: extension/tests/test_optional.sp
+          plugins: extension/tests/tf2director_optional.sp
+          include-paths: |
+            extension/scripting/include
+            extension/tests/include
+
+      - name: Pack
+        run: |
+          label="${GITHUB_REF_NAME}"
+          [[ "$GITHUB_REF" == refs/tags/* ]] || label="${GITHUB_SHA::7}"
+          sm=stage/addons/sourcemod
+          file=tf2director.ext.2.tf2.so
+          mkdir -p "$sm/extensions/x64" "$sm/scripting/include" "$sm/licenses/tf2director" "$sm/licenses/yyjson"
+          strip --strip-debug -o "$sm/extensions/$file" "build/tf2director.ext.2.tf2/linux-x86/$file"
+          strip --strip-debug -o "$sm/extensions/x64/$file" "build/tf2director.ext.2.tf2/linux-x86_64/$file"
+          cp tf2director/extension/scripting/include/tf2director.inc "$sm/scripting/include/"
+          cp tf2director/LICENSE.txt tf2director/licenses/GPLv2.txt tf2director/licenses/GPLv3.txt \
+            "$sm/licenses/tf2director/"
+          cp tf2director/vendor/yyjson/LICENSE "$sm/licenses/yyjson/"
+          tar -czf "sm-tf2-director-$label-linux.tar.gz" -C stage addons
+          echo "Contents:"
+          find stage -type f | sort
+
+      - name: Upload the archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: sm-tf2-director-linux
+          path: sm-tf2-director-*-linux.tar.gz
+          if-no-files-found: error
+
+  unit:
+    name: Unit tests and tool
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -yq --no-install-recommends clang cmake ninja-build
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The suite's golden directories are relative to where the tool runs,
+      # not the checkout of this job.
+      - name: Build
+        run: |
+          export CC=clang CXX=clang++
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_EXE_LINKER_FLAGS='-static-libstdc++ -static-libgcc' \
+            -DDIRECTOR_GOLDEN_DIRECTORY:STRING=demos/golden \
+            -DDIRECTOR_GOLDEN_PLANNED_DIRECTORY:STRING=demos/golden-planned
+          cmake --build build
+
+      - name: Fetch cp_badlands
+        run: |
+          mkdir maps
+          container=$(docker create "$MINI_SERVER_IMAGE")
+          docker cp "$container:/home/tf2/server/tf/maps/cp_badlands.bsp" maps/
+          docker rm "$container"
+
+      - name: Run the unit tests
+        env:
+          DIRECTOR_MAPS: ${{ github.workspace }}/maps
+        run: ./build/director-tests
+
+      - name: Check the tool's glibc version
+        run: |
+          binary=build/tf2-director
+          needed=$(objdump -T "$binary" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
+          echo "$binary needs glibc $needed"
+          if [ "$(printf '%s\n%s\n' "$needed" "$MAX_GLIBC" | sort -V | tail -1)" != "$MAX_GLIBC" ]; then
+            echo "::error::$binary needs glibc $needed, more than $MAX_GLIBC"
+            exit 1
+          fi
+
+      - name: Pack the tool
+        run: |
+          label="${GITHUB_REF_NAME}"
+          [[ "$GITHUB_REF" == refs/tags/* ]] || label="${GITHUB_SHA::7}"
+          tfdemo=$(echo build/vendor/tf-demo-parser-cpp-*/)
+          mkdir -p tool/licenses/yyjson tool/licenses/tf-demo-parser-cpp
+          strip --strip-debug -o tool/tf2-director build/tf2-director
+          cp LICENSE.txt tool/
+          cp licenses/GPLv2.txt licenses/GPLv3.txt tool/licenses/
+          cp vendor/yyjson/LICENSE tool/licenses/yyjson/
+          cp "$tfdemo/LICENSE.txt" "$tfdemo/licenses/tf-demo-parser.txt" tool/licenses/tf-demo-parser-cpp/
+          tar -czf "sm-tf2-director-tool-$label-linux-x86_64.tar.gz" -C tool .
+          echo "Contents:"
+          find tool -type f | sort
+
+      - name: Upload the tool's archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: sm-tf2-director-tool-linux-x86_64
+          path: sm-tf2-director-tool-*-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [lint, build, unit]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check that the tag matches the extension version
+        run: |
+          tag="$GITHUB_REF_NAME"
+          version=$(sed -n 's/^#define SMEXT_CONF_VERSION[[:space:]]*"\(.*\)"$/\1/p' extension/src/smsdk_config.h)
+          if [ "$tag" != "v$version" ]; then
+            echo "::error::Tag $tag does not match version $version in extension/src/smsdk_config.h"
+            exit 1
+          fi
+          echo "Version $version matches tag $tag"
+
+      - name: Download the archives
+        uses: actions/download-artifact@v4
+        with:
+          path: archives
+          pattern: sm-tf2-director-*
+          merge-multiple: true
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" archives/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            --verify-tag

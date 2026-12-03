@@ -1,0 +1,5 @@
+# Only core/, vendor/ and extension/ go into the extension's image build.
+*
+!core/
+!vendor/
+!extension/
