@@ -23,8 +23,8 @@ namespace lab {
 std::string DefaultGameDirectory();
 
 // Where maps are looked for when a timeline names only its map: the
-// directories of DIRECTOR_MAPS (colon separated), else the game directory's
-// maps/; none without both.
+// directories of DIRECTOR_MAPS (separated by colons, semicolons on
+// Windows), else the game directory's maps/; none without both.
 std::vector<std::string> MapDirectories(const std::string &gameDirectory);
 
 // The map a timeline log was recorded on, from its recording line; empty if

@@ -21,6 +21,14 @@ namespace {
 // The game directory the build names, empty when it names none.
 constexpr const char *kBuildGameDirectory = DIRECTOR_GAME_DEFAULT;
 
+// What separates the directories of DIRECTOR_MAPS: as in PATH, a semicolon
+// on Windows, whose paths contain colons, and a colon elsewhere.
+#ifdef _WIN32
+constexpr char kMapDirectorySeparator = ';';
+#else
+constexpr char kMapDirectorySeparator = ':';
+#endif
+
 // An environment variable's value, empty when it is not set.
 std::string Environment(const char *name) {
 	const char *value = std::getenv(name);
@@ -49,15 +57,16 @@ std::vector<std::string> MapDirectories(const std::string &gameDirectory) {
 	std::vector<std::string> directories;
 	size_t start = 0;
 	while (start <= list.size()) {
-		size_t colon = list.find(':', start);
-		std::string directory = list.substr(start, colon == std::string::npos ? std::string::npos : colon - start);
+		size_t separator = list.find(kMapDirectorySeparator, start);
+		std::string directory =
+		    list.substr(start, separator == std::string::npos ? std::string::npos : separator - start);
 		if (!directory.empty()) {
 			directories.push_back(directory);
 		}
-		if (colon == std::string::npos) {
+		if (separator == std::string::npos) {
 			break;
 		}
-		start = colon + 1;
+		start = separator + 1;
 	}
 	return directories;
 }

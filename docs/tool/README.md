@@ -19,10 +19,28 @@ director chose a shot, or to produce a directed demo of a match that was recorde
 
 ## Getting the tool
 
-The tool is a single Linux x86_64 binary. Each release on GitHub has an archive
-`sm-tf2-director-tool-<tag>-linux-x86_64.tar.gz`, where `<tag>` is the release tag such as
-`v1.0.0`, with the binary and its licenses. To build it
-yourself, see [building the tool](../../CONTRIBUTING.md#building-the-library-and-the-tool).
+The tool is a single binary. Each release on GitHub has an archive for each platform, where
+`<tag>` is the release tag such as `v1.0.0`, with the binary and its licenses:
+
+| Platform | Archive |
+|---|---|
+| Linux x86_64 | `sm-tf2-director-tool-<tag>-linux-x86_64.tar.gz` |
+| Windows x86_64 | `sm-tf2-director-tool-<tag>-windows-x86_64.zip` |
+| macOS arm64 (Apple Silicon, macOS 11 or newer) | `sm-tf2-director-tool-<tag>-macos-arm64.tar.gz` |
+
+The macOS binary is not signed, so macOS blocks it after the download. Allow it once in System
+Settings under Privacy & Security, or remove the quarantine flag:
+
+```sh
+xattr -d com.apple.quarantine tf2-director
+```
+
+The director's float math follows the SourcePawn plugin on Linux x86_64 only. On Windows and macOS,
+the platform's own sine, cosine and arc tangent, and on Apple Silicon a plain square root in place
+of the SSE estimate, can round differently, so a replay there may differ slightly from one on Linux
+or on a game server.
+
+To build it yourself, see [building the tool](../../CONTRIBUTING.md#building-the-library-and-the-tool).
 
 The tool reads maps and models from a TF2 installation, so you need TF2 (the client or a dedicated
 server) on the same machine. See [maps and the game directory](#maps-and-the-game-directory).
@@ -104,9 +122,9 @@ The map is:
 
 1. the `--map PATH.bsp` option, when given;
 2. otherwise a file named after the timeline log's map (`cp_badlands.bsp` for
-   `"map":"cp_badlands"`), searched in the directories of `DIRECTOR_MAPS`, separated by colons.
-   When `DIRECTOR_MAPS` is not set, the game directory's `maps/` is searched instead; it is not
-   searched in addition.
+   `"map":"cp_badlands"`), searched in the directories of `DIRECTOR_MAPS`, separated by colons
+   (semicolons on Windows). When `DIRECTOR_MAPS` is not set, the game directory's `maps/` is
+   searched instead; it is not searched in addition.
 
 Two commands differ: `view` uses a map only when `--map` is given, and `compare` looks for one only
 when `--timeline` is given. Both run without traces otherwise.
@@ -135,7 +153,7 @@ tf2-director replay match.timeline.jsonl
 | Variable | Used by | Meaning |
 |---|---|---|
 | `DIRECTOR_GAME` | every command that traces | The game directory, unless `--game` is given. |
-| `DIRECTOR_MAPS` | every command that traces | Colon separated directories to find maps in, instead of the game directory's `maps/`. |
+| `DIRECTOR_MAPS` | every command that traces | Directories to find maps in, separated by colons (semicolons on Windows), instead of the game directory's `maps/`. |
 | `DIRECTOR_SUITE` | `suite` | The directory of matches to replay, unless one is given on the command line. |
 
 ## Exit status and errors

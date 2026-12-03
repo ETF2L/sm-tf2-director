@@ -30,8 +30,8 @@ many recorded matches in seconds, measured, and watched in a demo before it reac
 - **Moving camera rigs.** Follow cameras over a player's shoulder, wide shots of the fight, views
   of the contested point, rollouts out of spawn, blast jumps from the side and team pushes, planned
   from the known future to fly smooth paths around walls.
-- **Replays on a Linux desktop.** Any SourceTV demo can be turned into a timeline log and replayed
-  without a game server; a 20 minute match takes one to two seconds.
+- **Replays on your desktop (Linux, Windows, macOS).** Any SourceTV demo can be turned into a
+  timeline log and replayed without a game server; a 20 minute match takes one to two seconds.
 - **Measurements.** Cuts per minute, shot lengths, time on dead players, kills shown, camera speed,
   turn rate, time inside walls and time with the subject hidden, for one match or a whole suite
   against a saved baseline.
@@ -51,6 +51,11 @@ tf2-director timeline match.dem                     # what happened: match.timel
 tf2-director replay match.timeline.jsonl            # the director's cut: match.timeline.jsonl.lab.jsonl
 tf2-director bake match.dem -o director-match.dem   # a demo with the cut in it
 ```
+
+In PowerShell on Windows, set the game directory with
+`$env:DIRECTOR_GAME = "C:\Program Files (x86)\Steam\steamapps\common\Team Fortress 2\tf"` and run
+`tf2-director.exe`. On macOS, Steam installs TF2 in
+`~/Library/Application Support/Steam/steamapps/common/Team Fortress 2/tf`.
 
 Then play `director-match.dem` in TF2 with `spec_autodirector 1`. See
 [the command line tool](docs/tool/README.md).

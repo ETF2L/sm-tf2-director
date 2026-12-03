@@ -4,6 +4,11 @@
 # and the tests.
 #   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
 cmake_minimum_required(VERSION 3.20)
+# The released macOS tool runs on every Apple Silicon Mac; the released
+# Windows tool needs no Visual C++ Redistributable. Both are set before
+# project() so that they apply to every target, libtfdemo's too.
+set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "the oldest macOS the binaries run on")
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 project(sm_tf2_director LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -18,7 +23,13 @@ endif()
 # x87 math, the other way to other floats, is avoided by SSE math: the
 # host's x86_64 build has it always, the extension's x86 build sets
 # -msse2 -mfpmath=sse for every translation unit (extension/AMBuildScript).
-add_compile_options(-Wall -Wextra -ffp-contract=off)
+# MSVC's /fp:precise contracts nothing without /fp:contract, and its x64
+# build uses SSE math.
+if(MSVC)
+	add_compile_options(/W3 /fp:precise)
+else()
+	add_compile_options(-Wall -Wextra -ffp-contract=off)
+endif()
 
 add_library(yyjson STATIC vendor/yyjson/yyjson.c)
 target_include_directories(yyjson PUBLIC vendor/yyjson)
@@ -92,8 +103,9 @@ if(LAB_SOURCES)
 	target_link_libraries(tf2-director PRIVATE director director_bsp tfdemo::tfdemo)
 endif()
 
+# The unit tests are built on Linux only.
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
-if(TEST_SOURCES)
+if(TEST_SOURCES AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	add_executable(director-tests ${TEST_SOURCES})
 	target_link_libraries(director-tests PRIVATE director)
 	target_compile_definitions(director-tests PRIVATE ${GOLDEN_DEFINITIONS}

@@ -10,8 +10,16 @@
 #include <filesystem>
 #include <limits>
 #include <string>
-#include <unistd.h>
 #include <vector>
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <share.h>
+#include <sys/stat.h>
+#else
+#include <unistd.h>
+#endif
 
 #include "lab/args.h"
 #include "lab/commands.h"
@@ -31,21 +39,43 @@ std::string TimelineNextTo(const std::string &demoPath) {
 	return path.string();
 }
 
-// A new file of the temporary directory, removed with the object. mkstemp
-// makes it, a regular file only we can write that nobody else could have
-// placed there before (a symlink to their file of a guessable name), and
-// the sticky temporary directory keeps others from replacing it.
+// Creates a new file from a name pattern ending in XXXXXX, replaced in place
+// by a name nobody used before: a regular file only we can write that nobody
+// else could have placed there before (a symlink to their file of a
+// guessable name). Returns false with errno set when it cannot.
+bool CreateUniqueFile(std::vector<char> &name) {
+#ifdef _WIN32
+	if (_mktemp_s(name.data(), name.size()) != 0) {
+		return false;
+	}
+	int descriptor = -1;
+	if (_sopen_s(&descriptor, name.data(), _O_CREAT | _O_EXCL | _O_RDWR | _O_BINARY, _SH_DENYNO,
+	             _S_IREAD | _S_IWRITE) != 0) {
+		return false;
+	}
+	_close(descriptor);
+#else
+	int descriptor = mkstemp(name.data());
+	if (descriptor < 0) {
+		return false;
+	}
+	close(descriptor);
+#endif
+	return true;
+}
+
+// A new file of the temporary directory, removed with the object. On POSIX
+// systems the sticky temporary directory keeps others from replacing it, on
+// Windows the user's own temporary directory does.
 class ScratchFile {
 public:
 	explicit ScratchFile(const std::string &prefix) {
 		std::string pattern = (std::filesystem::temp_directory_path() / (prefix + "XXXXXX")).string();
 		std::vector<char> name(pattern.begin(), pattern.end());
 		name.push_back('\0');
-		int descriptor = mkstemp(name.data());
-		if (descriptor < 0) {
+		if (!CreateUniqueFile(name)) {
 			throw LabError("cannot create " + pattern + ": " + std::strerror(errno));
 		}
-		close(descriptor);
 		path_ = name.data();
 	}
 	~ScratchFile() { std::remove(path_.c_str()); }

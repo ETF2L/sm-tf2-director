@@ -10,6 +10,7 @@
 #include "director/planned_scene.h"
 #include "director/rigs.h"
 #include "lab/error.h"
+#include "lab/printf_format.h"
 
 namespace lab {
 
@@ -23,7 +24,7 @@ constexpr float kCameraHull = 4.0f;
 constexpr double kEyeAboveOrigin = director::kRigViewHeight - 4.0f;
 constexpr double kDegreesPerRadian = 180.0 / 3.14159265358979323846;
 
-std::string Printf(const char *format, ...) __attribute__((format(printf, 1, 2)));
+std::string Printf(const char *format, ...) LAB_PRINTF_FORMAT(1, 2);
 
 std::string Printf(const char *format, ...) {
 	va_list arguments;

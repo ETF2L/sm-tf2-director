@@ -198,7 +198,8 @@ The workflow `.github/workflows/ci.yml` runs on every push, pull request and man
 | Lint | Checks the SourcePawn files with pawncritic and pawntidy. |
 | Build | Builds the extension for x86 and x86_64 against pinned SourceMod, Metamod:Source and hl2sdk commits, checks its exports and that it needs at most glibc 2.35, runs the natives' tests, and packs `sm-tf2-director-<tag>-linux.tar.gz`. |
 | Unit | Builds the library, the tool and the unit tests with Clang, runs the tests with `cp_badlands.bsp`, checks the tool's glibc version, and packs `sm-tf2-director-tool-<tag>-linux-x86_64.tar.gz`. |
-| Release | For a pushed `v*` tag: checks that the tag matches `SMEXT_CONF_VERSION` in `extension/src/smsdk_config.h`, then publishes both archives as a GitHub release. |
+| Tool | Builds only the tool for Windows (x86_64, MSVC, static runtime) and macOS (arm64, macOS 11 or newer), and packs `sm-tf2-director-tool-<tag>-windows-x86_64.zip` and `sm-tf2-director-tool-<tag>-macos-arm64.tar.gz`. |
+| Release | For a pushed `v*` tag: checks that the tag matches `SMEXT_CONF_VERSION` in `extension/src/smsdk_config.h`, then publishes all archives as a GitHub release. |
 
 To release version 1.2.3, set `SMEXT_CONF_VERSION` to `"1.2.3"`, commit, and push the tag
 `v1.2.3`.

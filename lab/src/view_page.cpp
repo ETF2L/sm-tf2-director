@@ -90,6 +90,8 @@ body { display: flex; flex-direction: column; }
 <canvas id="timeline"></canvas>
 <script type="application/json" id="data">)PAGE";
 
+// Adjacent raw literals of under 16 KB each, which MSVC's limit on a single
+// string literal requires; the compiler joins them into one string.
 const char kPageScript[] = R"PAGE(</script>
 <script>
 'use strict';
@@ -393,7 +395,8 @@ function segmentColor(rig, i, color) {
 	if (rig.w[i] > D.limits.turn) return OVER_TURN_COLOR;
 	return color;
 }
-
+)PAGE"
+R"PAGE(
 // The rig's path from 5 seconds before to 5 seconds after tick with every
 // sample: solid behind, dashed ahead, segments over a limit in their color,
 // no line across a jump or a gap; marks at samples inside solid or behind a
@@ -709,7 +712,8 @@ function drawTimeline() {
 }
 
 // ------------------------------------------------------------------ side panel
-
+)PAGE"
+R"PAGE(
 function shotRows(shot, track) {
 	const rows = [
 		['kind', shot.kind + (shot.kind === 'rig' ? ' (' + rigName(shot.rig) + ')' : shot.kind === 'fixed' ? ' (camera ' + shot.camera + ')' : '')],
@@ -981,7 +985,8 @@ function frame(time) {
 	}
 	requestAnimationFrame(frame);
 }
-
+)PAGE"
+R"PAGE(
 document.getElementById('title').textContent = (D.map || D.timeline) + (comparing ? ' - A: ' + tracks[0].name + ', B: ' + tracks[1].name : ' - ' + tracks[0].name);
 document.getElementById('metrics').textContent = tracks.map((track, index) =>
 	(comparing ? 'AB'[index] + ': ' : '') + track.name + '\n' + track.metrics).join('\n');

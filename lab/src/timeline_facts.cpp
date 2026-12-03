@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <string_view>
 
+#include "lab/printf_format.h"
+
 namespace lab {
 
 namespace {
@@ -250,7 +252,7 @@ std::string JsonText(const std::string &text) {
 
 const char *BoolText(bool value) { return value ? "true" : "false"; }
 
-std::string Format(const char *format, ...) __attribute__((format(printf, 1, 2)));
+std::string Format(const char *format, ...) LAB_PRINTF_FORMAT(1, 2);
 std::string Format(const char *format, ...) {
 	char buffer[512];
 	va_list arguments;

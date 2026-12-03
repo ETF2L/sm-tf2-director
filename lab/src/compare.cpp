@@ -10,12 +10,13 @@
 
 #include "director/replay.h"
 #include "lab/error.h"
+#include "lab/printf_format.h"
 
 namespace lab {
 
 namespace {
 
-std::string Printf(const char *format, ...) __attribute__((format(printf, 1, 2)));
+std::string Printf(const char *format, ...) LAB_PRINTF_FORMAT(1, 2);
 
 std::string Printf(const char *format, ...) {
 	va_list arguments;

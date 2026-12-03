@@ -13,10 +13,13 @@
 # map: the tests that need other maps or etf2l-director's recorded matches
 # skip, and the regression suite runs only locally. It packs the tool, linked
 # with static libstdc++ and checked for its glibc version, as a second
-# archive. A separate job checks the SourcePawn files in extension/scripting/
-# and extension/tests/ with pawncritic and pawntidy --check (sourcepawn-tools'
-# SourcePawn Lint action). The extension is tested end to end by
-# etf2l-director, not here. For a pushed v* tag the release job publishes both
+# archive. The tool job builds and packs the tool for Windows (x86_64, MSVC
+# with its static runtime, as a zip) and macOS (arm64, for macOS 11 and
+# newer); there the unit tests are neither built nor run. A separate job
+# checks the SourcePawn files in extension/scripting/ and extension/tests/
+# with pawncritic and pawntidy --check (sourcepawn-tools' SourcePawn Lint
+# action). The extension is tested end to end by
+# etf2l-director, not here. For a pushed v* tag the release job publishes all
 # archives as a GitHub release, after checking that the tag matches
 # SMEXT_CONF_VERSION in extension/src/smsdk_config.h.
 
@@ -268,10 +271,74 @@ jobs:
           path: sm-tf2-director-tool-*-linux-x86_64.tar.gz
           if-no-files-found: error
 
+  tool:
+    name: Tool (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x86_64
+            os: windows-2022
+            binary: build/Release/tf2-director.exe
+          - name: macos-arm64
+            os: macos-15
+            binary: build/tf2-director
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # MSVC with Visual Studio's generator on Windows, Apple Clang with
+      # Makefiles on macOS. The suite's golden directories are relative to
+      # where the tool runs, as in the unit job.
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DDIRECTOR_GOLDEN_DIRECTORY:STRING=demos/golden \
+            -DDIRECTOR_GOLDEN_PLANNED_DIRECTORY:STRING=demos/golden-planned
+          cmake --build build --config Release --target tf2-director --parallel
+
+      - name: Pack the tool
+        run: |
+          label="${GITHUB_REF_NAME}"
+          [[ "$GITHUB_REF" == refs/tags/* ]] || label="${GITHUB_SHA::7}"
+          tfdemo=$(echo build/vendor/tf-demo-parser-cpp-*/)
+          archive="sm-tf2-director-tool-$label-${{ matrix.name }}"
+          mkdir -p tool/licenses/yyjson tool/licenses/tf-demo-parser-cpp
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "${{ matrix.binary }}" tool/
+          else
+            strip -S -o tool/tf2-director "${{ matrix.binary }}"
+          fi
+          cp LICENSE.txt tool/
+          cp licenses/GPLv2.txt licenses/GPLv3.txt tool/licenses/
+          cp vendor/yyjson/LICENSE tool/licenses/yyjson/
+          cp "$tfdemo/LICENSE.txt" "$tfdemo/licenses/tf-demo-parser.txt" tool/licenses/tf-demo-parser-cpp/
+          if [ "$RUNNER_OS" = Windows ]; then
+            (cd tool && 7z a -tzip "../$archive.zip" .)
+          else
+            tar -czf "$archive.tar.gz" -C tool .
+          fi
+          echo "Contents:"
+          find tool -type f | sort
+
+      - name: Upload the tool's archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: sm-tf2-director-tool-${{ matrix.name }}
+          path: |
+            sm-tf2-director-tool-*-${{ matrix.name }}.zip
+            sm-tf2-director-tool-*-${{ matrix.name }}.tar.gz
+          if-no-files-found: error
+
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [lint, build, unit]
+    needs: [lint, build, unit, tool]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
