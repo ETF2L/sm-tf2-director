@@ -6,7 +6,7 @@
 
 #define SMEXT_CONF_NAME			"TF2 Director"
 #define SMEXT_CONF_DESCRIPTION	"A SourceTV director for TF2: cut policy and camera rigs as a C++ library"
-#define SMEXT_CONF_VERSION		"1.0.0"
+#define SMEXT_CONF_VERSION		"1.1.0"
 #define SMEXT_CONF_AUTHOR		"ETF2L Contributors, Dave"
 #define SMEXT_CONF_URL			"https://github.com/etf2l/sm-tf2-director"
 #define SMEXT_CONF_LOGTAG		"TF2DIRECTOR"
