@@ -1,11 +1,11 @@
 # vim: set sts=2 ts=8 sw=2 tw=99 et ft=python:
 # Copyright 2026 ETF2L Contributors, Dave
 #
-# Builds tf2director.ext.2.tf2.so for every target architecture (x86 and
-# x86_64), with the director library of ../core and yyjson of ../vendor as a
-# static library per architecture. Compiler settings follow SourceMod's own
-# AMBuildScript for Linux extensions; the SDK settings come from SourceMod's
-# hl2sdk-manifests.
+# Builds tf2director.ext.2.tf2.so (Linux, clang) or .dll (Windows, MSVC) for
+# every target architecture (x86 and x86_64), with the director library of
+# ../core and yyjson of ../vendor as a static library per architecture.
+# Compiler settings follow SourceMod's own AMBuildScript for extensions; the
+# SDK settings come from SourceMod's hl2sdk-manifests.
 import os
 
 def Normalize(path):
@@ -38,6 +38,17 @@ class ExtensionConfig(object):
     self.sdk = self.sdk_helper.sdks['tf2']
 
   def configure_cxx(self, cxx):
+    if cxx.like('msvc'):
+      self.configure_msvc(cxx)
+    else:
+      self.configure_gcc(cxx)
+    cxx.includes += [
+      os.path.join(builder.sourcePath, 'src'),
+      os.path.join(self.core_root, 'core', 'include'),
+      os.path.join(self.core_root, 'vendor', 'yyjson'),
+    ]
+
+  def configure_gcc(self, cxx):
     if builder.options.opt == '1':
       cxx.defines += ['NDEBUG']
       cxx.cflags += ['-O3']
@@ -70,11 +81,28 @@ class ExtensionConfig(object):
       '-Wno-deprecated-register',
     ]
     cxx.linkflags += ['-lm', '-lgcc_eh', '-static-libstdc++']
-    cxx.includes += [
-      os.path.join(builder.sourcePath, 'src'),
-      os.path.join(self.core_root, 'core', 'include'),
-      os.path.join(self.core_root, 'vendor', 'yyjson'),
+
+  # The static runtime, as SourceMod's own Windows builds have it, so the
+  # library needs no runtime installed on the server. /fp:precise contracts
+  # nothing into fused multiply-adds, and MSVC's x86 build uses SSE2 floats
+  # by default (/arch:SSE2), so the float rules are those of the clang build.
+  def configure_msvc(self, cxx):
+    if builder.options.opt == '1':
+      cxx.defines += ['NDEBUG']
+      cxx.cflags += ['/Ox', '/Zo']
+      cxx.linkflags += ['/OPT:ICF', '/OPT:REF']
+    if builder.options.debug == '1':
+      cxx.defines += ['DEBUG']
+      cxx.cflags += ['/Zi']
+      cxx.linkflags += ['/DEBUG']
+    cxx.defines += [
+      'WIN32', '_WINDOWS', '_CRT_SECURE_NO_DEPRECATE', '_CRT_SECURE_NO_WARNINGS', '_CRT_NONSTDC_NO_DEPRECATE',
+      '_ITERATOR_DEBUG_LEVEL=0',
     ]
+    if cxx.target.arch == 'x86_64':
+      cxx.defines += ['WIN64']
+    cxx.cflags += ['/MT', '/W3', '/fp:precise']
+    cxx.cxxflags += ['/EHsc', '/std:c++17']
 
   # Links the director library of the binary's architecture.
   def link_director(self, binary):
@@ -94,11 +122,13 @@ class ExtensionConfig(object):
       os.path.join(self.sm_root, 'public', 'amtl', 'amtl'),
       os.path.join(self.sm_root, 'public', 'amtl'),
     ]
-    binary.sources += [
-      os.path.join(self.sm_root, 'public', 'smsdk_ext.cpp'),
-      os.path.join(self.sm_root, 'public', 'amtl', 'compat', 'stdcxx.cpp'),
-    ]
-    # Only the SourceMod entry points leave the library.
+    binary.sources += [os.path.join(self.sm_root, 'public', 'smsdk_ext.cpp')]
+    # Only the SourceMod entry points leave the library: on Windows those
+    # smsdk_ext marks for export, on Linux those of the version script.
+    if compiler.like('msvc'):
+      return
+    # libstdc++'s symbols that a static link misses on older systems.
+    binary.sources += [os.path.join(self.sm_root, 'public', 'amtl', 'compat', 'stdcxx.cpp')]
     compiler.linkflags += [
       '-Wl,--exclude-libs,ALL',
       '-Wl,--version-script=' + os.path.join(builder.sourcePath, 'exports.map'),

@@ -125,14 +125,16 @@ inline float PawnDegToRad(float angle) { return (angle * kFloatPi) / 180.0f; }
 inline float PawnRadToDeg(float angle) { return (angle * 180.0f) / kFloatPi; }
 
 // SourceMod's Cosine, Sine and ArcTangent2 natives: the float overloads of
-// libstdc++.
+// the C++ library, libstdc++ on Linux. Other libraries, MSVC's among them,
+// can round them differently.
 inline float Cosine(float radians) { return std::cos(radians); }
 inline float Sine(float radians) { return std::sin(radians); }
 inline float ArcTangent2(float y, float x) { return std::atan2(y, x); }
 
 }  // namespace director
 
-#if defined(__SSE__) || defined(__x86_64__) || defined(_M_X64)
+// _M_IX86_FP is MSVC's SSE level on 32-bit x86, where it defines no __SSE__.
+#if defined(__SSE__) || defined(__x86_64__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 1)
 #include <xmmintrin.h>
 #define DIRECTOR_HAS_SSE_RSQRT 1
 #endif

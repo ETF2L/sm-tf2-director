@@ -109,7 +109,8 @@ TEST(TwoAndTwoMakeFour) {
 The extension loads through Metamod:Source to get the engine's trace interface, and `smrunner`
 loads no Metamod:Source plugins. AMBuild therefore also builds a **natives' test build**,
 `tf2director-natives-test`: the same SourceMod layer, loaded as a plain SourceMod extension, with
-every trace running free. It is used only by the tests and never shipped.
+every trace running free. It is used only by the tests and never shipped. AMBuild builds it on
+Linux only, where `smrunner` runs; the Windows build (MSVC) has no natives' tests.
 
 The tests in `extension/tests/` run on both architectures:
 
@@ -196,7 +197,9 @@ The workflow `.github/workflows/ci.yml` runs on every push, pull request and man
 | Job | Does |
 |---|---|
 | Lint | Checks the SourcePawn files with pawncritic and pawntidy. |
-| Build | Builds the extension for x86 and x86_64 against pinned SourceMod, Metamod:Source and hl2sdk commits, checks its exports and that it needs at most glibc 2.35, runs the natives' tests, and packs `sm-tf2-director-<tag>-linux.tar.gz`. |
+| Build (linux) | Builds the extension for x86 and x86_64 against pinned SourceMod, Metamod:Source and hl2sdk commits, checks its exports and that it needs at most glibc 2.35, runs the natives' tests, and packs `sm-tf2-director-<tag>-linux.tar.gz`. |
+| Build (windows) | Builds the extension for x86 and x86_64 with MSVC and its static runtime against the same commits, and checks its exports and that it needs no C++ runtime library. |
+| Pack (windows) | Packs `sm-tf2-director-<tag>-windows.zip`: the Linux archive with the Windows libraries in place of the Linux ones. |
 | Unit | Builds the library, the tool and the unit tests with Clang, runs the tests with `cp_badlands.bsp`, checks the tool's glibc version, and packs `sm-tf2-director-tool-<tag>-linux-x86_64.tar.gz`. |
 | Tool | Builds only the tool for Windows (x86_64, MSVC, static runtime) and macOS (arm64, macOS 11 or newer), and packs `sm-tf2-director-tool-<tag>-windows-x86_64.zip` and `sm-tf2-director-tool-<tag>-macos-arm64.tar.gz`. |
 | Release | For a pushed `v*` tag: checks that the tag matches `SMEXT_CONF_VERSION` in `extension/src/smsdk_config.h`, then publishes all archives as a GitHub release. |

@@ -1,9 +1,10 @@
 # vim: set sts=2 ts=8 sw=2 tw=99 et ft=python:
 # Copyright 2026 ETF2L Contributors, Dave
 #
-# The extension, the SourceMod layer over the director library, and the
-# natives' test build, which smrunner loads: the same layer without the
-# engine, its traces through an open world (tests/open_world.cpp).
+# The extension, the SourceMod layer over the director library, and on Linux
+# the natives' test build, which smrunner loads: the same layer without the
+# engine, its traces through an open world (tests/open_world.cpp). smrunner
+# runs on Linux only, so Windows builds the extension alone.
 import os
 
 def SourcesOf(names):
@@ -19,10 +20,12 @@ for cxx in builder.targets:
   Extension.link_director(binary)
 builder.Add(project)
 
-natives_test = builder.LibraryProject('tf2director-natives-test')
-natives_test.sources += SourcesOf(shared + ['tests/open_world.cpp'])
-for cxx in builder.targets:
-  binary = natives_test.Configure(cxx, natives_test.name, 'Natives test - {}'.format(cxx.target.arch))
-  Extension.configure_natives_test(binary)
-  Extension.link_director(binary)
-builder.Add(natives_test)
+linux_targets = [cxx for cxx in builder.targets if not cxx.like('msvc')]
+if linux_targets:
+  natives_test = builder.LibraryProject('tf2director-natives-test')
+  natives_test.sources += SourcesOf(shared + ['tests/open_world.cpp'])
+  for cxx in linux_targets:
+    binary = natives_test.Configure(cxx, natives_test.name, 'Natives test - {}'.format(cxx.target.arch))
+    Extension.configure_natives_test(binary)
+    Extension.link_director(binary)
+  builder.Add(natives_test)

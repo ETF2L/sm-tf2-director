@@ -1,24 +1,28 @@
 # Copyright 2026 ETF2L Contributors, Dave
 #
-# Builds the tf2director extension for Linux (x86 and x86_64) on every push,
-# pull request and manual run: against the SourceMod, Metamod:Source and
-# hl2sdk-tf2 commits pinned below, with clang, the steps of
-# extension/Dockerfile's extension stage, followed by the check of the
-# binaries' exports and glibc version. The build job then runs the natives'
-# SourcePawn tests (extension/tests/) with sm-runner on the natives' test
-# build, on smrunner and smrunner64, as the Dockerfile's tests stage does, and
-# packs an archive laid out like a game folder. The unit job builds the
-# library, the tool tf2-director and director-tests with CMake and clang, and
-# runs the tests with cp_badlands from the tf2-mini-server image as their only
-# map: the tests that need other maps or etf2l-director's recorded matches
-# skip, and the regression suite runs only locally. It packs the tool, linked
-# with static libstdc++ and checked for its glibc version, as a second
-# archive. The tool job builds and packs the tool for Windows (x86_64, MSVC
-# with its static runtime, as a zip) and macOS (arm64, for macOS 11 and
-# newer); there the unit tests are neither built nor run. A separate job
-# checks the SourcePawn files in extension/scripting/ and extension/tests/
-# with pawncritic and pawntidy --check (sourcepawn-tools' SourcePawn Lint
-# action). The extension is tested end to end by
+# Builds the tf2director extension for Linux and Windows (x86 and x86_64) on
+# every push, pull request and manual run: against the SourceMod,
+# Metamod:Source and hl2sdk-tf2 commits pinned below, with clang on Linux (the
+# steps of extension/Dockerfile's extension stage) and MSVC on Windows,
+# followed by the check of the binaries' exports and of what they need (glibc
+# version on Linux, no C++ runtime library on Windows). The build job then
+# runs the natives' SourcePawn tests (extension/tests/) with sm-runner on the
+# natives' test build, on smrunner and smrunner64, as the Dockerfile's tests
+# stage does, and packs an archive laid out like a game folder,
+# sm-tf2-director-<label>-linux.tar.gz. The natives' tests run on Linux only,
+# where smrunner runs. The pack-windows job packs -windows.zip: the files of
+# the Linux archive with the Windows libraries in place of the Linux ones. The
+# unit job builds the library, the tool tf2-director and director-tests with
+# CMake and clang, and runs the tests with cp_badlands from the
+# tf2-mini-server image as their only map: the tests that need other maps or
+# etf2l-director's recorded matches skip, and the regression suite runs only
+# locally. It packs the tool, linked with static libstdc++ and checked for its
+# glibc version, as a second archive. The tool job builds and packs the tool
+# for Windows (x86_64, MSVC with its static runtime, as a zip) and macOS
+# (arm64, for macOS 11 and newer); there the unit tests are neither built nor
+# run. A separate job checks the SourcePawn files in extension/scripting/ and
+# extension/tests/ with pawncritic and pawntidy --check (sourcepawn-tools'
+# SourcePawn Lint action). The extension is tested end to end by
 # etf2l-director, not here. For a pushed v* tag the release job publishes all
 # archives as a GitHub release, after checking that the tag matches
 # SMEXT_CONF_VERSION in extension/src/smsdk_config.h.
@@ -200,6 +204,128 @@ jobs:
           path: sm-tf2-director-*-linux.tar.gz
           if-no-files-found: error
 
+  build-windows:
+    name: Build (windows)
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: tf2director
+
+      - name: Checkout SourceMod
+        uses: actions/checkout@v4
+        with:
+          repository: alliedmodders/sourcemod
+          ref: ${{ env.SOURCEMOD_COMMIT }}
+          path: sourcemod
+          submodules: recursive
+
+      - name: Checkout Metamod:Source
+        uses: actions/checkout@v4
+        with:
+          repository: alliedmodders/metamod-source
+          ref: ${{ env.METAMOD_COMMIT }}
+          path: metamod
+
+      - name: Checkout hl2sdk-tf2
+        uses: actions/checkout@v4
+        with:
+          repository: alliedmodders/hl2sdk
+          ref: ${{ env.HL2SDK_COMMIT }}
+          path: hl2sdk-tf2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install AMBuild and pefile
+        run: pip install git+https://github.com/alliedmodders/ambuild pefile==2024.8.26
+
+      # AMBuild finds Visual Studio itself.
+      - name: Build
+        run: |
+          mkdir -p build
+          cd build
+          python ../tf2director/extension/configure.py --enable-optimize --targets=x86,x86_64 \
+            --hl2sdk-root=.. --sm-path=../sourcemod --mms-path=../metamod
+          ambuild
+
+      # The libraries carry the C++ runtime (/MT): they may import nothing but
+      # Windows' own libraries and the engine's tier0 and vstdlib.
+      - name: Check the binaries' exports and imports
+        shell: python
+        run: |
+          import glob, pefile, sys
+          failed = False
+          for path in sorted(glob.glob('build/tf2director.ext.2.tf2/windows-*/tf2director.ext.2.tf2.dll')):
+              image = pefile.PE(path)
+              exported = sorted(symbol.name.decode() for symbol in image.DIRECTORY_ENTRY_EXPORT.symbols)
+              imported = sorted(entry.dll.decode() for entry in image.DIRECTORY_ENTRY_IMPORT)
+              print(f'{path} exports {exported}, imports {imported}')
+              if exported != ['CreateInterface_MMS', 'GetSMExtAPI']:
+                  print(f'::error::{path} exports {exported}')
+                  failed = True
+              runtime = [name for name in imported
+                         if name.lower().startswith(('vcruntime', 'msvcp', 'api-ms-win-crt', 'ucrtbase'))]
+              if runtime:
+                  print(f'::error::{path} needs the C++ runtime libraries {runtime}')
+                  failed = True
+          sys.exit(1 if failed else 0)
+
+      - name: Upload the libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf2director-windows-libraries
+          path: build/tf2director.ext.2.tf2/windows-*/tf2director.ext.2.tf2.dll
+          if-no-files-found: error
+
+  pack-windows:
+    name: Pack (windows)
+    needs: [build, build-windows]
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Download the Linux archive
+        uses: actions/download-artifact@v4
+        with:
+          name: sm-tf2-director-linux
+
+      - name: Download the Windows libraries
+        uses: actions/download-artifact@v4
+        with:
+          name: tf2director-windows-libraries
+          path: libraries
+
+      - name: Pack
+        run: |
+          label="${GITHUB_REF_NAME}"
+          [[ "$GITHUB_REF" == refs/tags/* ]] || label="${GITHUB_SHA::7}"
+          mkdir stage
+          tar -xzf sm-tf2-director-*-linux.tar.gz -C stage
+          extensions=stage/addons/sourcemod/extensions
+          rm "$extensions/tf2director.ext.2.tf2.so" "$extensions/x64/tf2director.ext.2.tf2.so"
+          cp libraries/windows-x86/tf2director.ext.2.tf2.dll "$extensions/"
+          cp libraries/windows-x86_64/tf2director.ext.2.tf2.dll "$extensions/x64/"
+          (cd stage && python3 -m zipfile -c "../sm-tf2-director-$label-windows.zip" addons)
+          echo "Contents:"
+          find stage -type f | sort
+
+      - name: Upload the archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: sm-tf2-director-windows
+          path: sm-tf2-director-*-windows.zip
+          if-no-files-found: error
+
   unit:
     name: Unit tests and tool
     runs-on: ubuntu-22.04
@@ -338,7 +464,7 @@ jobs:
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [lint, build, unit, tool]
+    needs: [lint, build, pack-windows, unit, tool]
     runs-on: ubuntu-22.04
     permissions:
       contents: write

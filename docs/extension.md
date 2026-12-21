@@ -34,7 +34,7 @@ and moving the rig entities, sending director commands to SourceTV, and recordin
 
 ## Requirements
 
-- A TF2 dedicated server on Linux, 32-bit or 64-bit.
+- A TF2 dedicated server on Linux or Windows, 32-bit or 64-bit.
 - SourceMod 1.12 and Metamod:Source. The extension loads through Metamod:Source, because it needs
   the engine's trace interface, and does not load without it.
 
@@ -48,8 +48,16 @@ The extension needs nothing else. A plugin that broadcasts the director's shots 
 
 ## Installing
 
-Each release on GitHub has an archive `sm-tf2-director-<tag>-linux.tar.gz`, where `<tag>` is the
-release tag such as `v1.0.0`. It is laid out like a game folder:
+Each release on GitHub has an archive per system, where `<tag>` is the release tag such as
+`v1.0.0`:
+
+| Archive | For |
+|---|---|
+| `sm-tf2-director-<tag>-linux.tar.gz` | Linux servers |
+| `sm-tf2-director-<tag>-windows.zip` | Windows servers |
+
+Both are laid out like a game folder; the Windows archive has `.dll` files in place of the `.so`
+files:
 
 ```
 addons/sourcemod/extensions/tf2director.ext.2.tf2.so       the 32-bit extension
@@ -58,11 +66,17 @@ addons/sourcemod/scripting/include/tf2director.inc         the include for plugi
 addons/sourcemod/licenses/...                              licenses
 ```
 
-Unpack it into the server's `tf/` folder:
+Unpack it into the server's `tf/` folder, on Linux for example:
 
 ```sh
 tar -xzf sm-tf2-director-v1.0.0-linux.tar.gz -C /srv/tf2/tf
 ```
+
+On Windows, extract the zip into the `tf` folder.
+
+The director's float math follows the SourcePawn plugin on Linux. On Windows, the runtime's own
+sine, cosine and arc tangent can round differently, so a Windows server's decisions may differ
+slightly from a Linux server's on the same match.
 
 The extension loads when a plugin that requires it loads. To check, run `sm exts list` in the
 server console; it is listed as `TF2 Director`.

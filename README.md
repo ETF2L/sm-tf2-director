@@ -6,7 +6,8 @@ match `tv_delay` seconds late: the director already knows what is about to happe
 
 The project has three parts, built on one C++ library:
 
-- **A SourceMod extension**, `tf2director`, that runs the director on a game server.
+- **A SourceMod extension**, `tf2director`, that runs the director on a game server (Linux or
+  Windows).
 - **A command line tool**, `tf2-director`, that runs the same director on a desktop: it replays
   recorded matches, measures and draws their cuts, and writes demos with the cut in them.
 - **The director library** itself, a C++17 library without SourceMod or engine headers.
